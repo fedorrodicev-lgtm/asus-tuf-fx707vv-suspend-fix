@@ -1,8 +1,15 @@
-# ASUS TUF F17 FX707VV: fix for not waking from suspend on Linux
+# ASUS TUF F17 FX707VV: Linux suspend & hibernate fixes
 
-**Symptom:** after suspend (s2idle) the laptop never wakes up. The power button, the lid and the keyboard do nothing, and only a hard power-off brings it back.
+Fixes for two Linux power-management issues on the ASUS TUF Gaming F17 FX707VV:
+
+1. **Not waking from suspend (`s2idle`)** — lid/power/keyboard wake via an ACPI SSDT override.
+2. **Screen brightness dropping after hibernate (`S4`)** — systemd save/restore services for `nvidia_wmi_ec_backlight`.
 
 **Tested on:** ASUS TUF Gaming F17 FX707VV, BIOS 332, Arch Linux ([Omarchy](https://omarchy.org/)), Limine bootloader.
+
+## 1. Wake from suspend (s2idle)
+
+**Symptom:** after suspend (s2idle) the laptop never wakes up. The power button, the lid and the keyboard do nothing, and only a hard power-off brings it back.
 
 ## Cause
 
@@ -39,6 +46,28 @@ Before trying this on another model, first check that `LID0` exists at the same 
 ## After a BIOS update
 
 Run `./lid-fix.sh status` again. If ASUS fixes the DSDT, the override is no longer needed and can be removed.
+
+## 2. Display brightness after hibernate
+
+**Symptom:** after resuming from hibernation (S4), the internal display brightness drops and has to be raised manually every time.
+
+### Cause
+
+During cold power-on from S4, the ASUS EC resets the panel backlight (`nvidia_wmi_ec_backlight`) before the hibernation image is restored. `systemd-backlight@` only saves and loads brightness on full shutdown/boot, and `nvidia-wmi-ec-backlight` does not always reapply its cached level after the NVIDIA resume modeset.
+
+### Fix
+
+Two systemd oneshot units ([`display-backlight-save.service`](display-backlight-save.service) and [`display-backlight-restore.service`](display-backlight-restore.service)) paired with [`display-backlight-sleep`](display-backlight-sleep):
+
+- Before hibernate/suspend, the current backlight value is saved to `/var/lib/display-backlight/`.
+- After resume and `nvidia-resume.service`, the saved brightness is re-written to sysfs (with a 1-step nudge when sysfs still reports the cached number, forcing an actual WMI EC write) and re-applied once more 1.5 s later after modeset settles.
+
+```bash
+sudo ./backlight-fix.sh install
+./backlight-fix.sh status
+```
+
+To undo it, run `sudo ./backlight-fix.sh remove`.
 
 ## Credits
 

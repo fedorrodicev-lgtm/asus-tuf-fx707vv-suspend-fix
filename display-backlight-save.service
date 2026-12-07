@@ -1,0 +1,10 @@
+[Unit]
+Description=Save display backlight brightness before sleep/hibernate
+Before=systemd-hibernate.service systemd-suspend.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/display-backlight-sleep save
+
+[Install]
+WantedBy=systemd-hibernate.service systemd-suspend.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service

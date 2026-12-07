@@ -1,0 +1,65 @@
+#!/bin/bash
+set -euo pipefail
+
+STATE_DIR="/var/lib/display-backlight"
+
+save_all() {
+  mkdir -p "$STATE_DIR"
+  for dev_path in /sys/class/backlight/*; do
+    [[ -d "$dev_path" ]] || continue
+    dev="$(basename "$dev_path")"
+    cur="$(cat "$dev_path/brightness" 2>/dev/null || true)"
+    max="$(cat "$dev_path/max_brightness" 2>/dev/null || true)"
+    if [[ "$cur" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ && "$cur" -gt 0 ]]; then
+      printf '%s\n' "$cur" > "$STATE_DIR/$dev"
+    fi
+  done
+}
+
+apply_one() {
+  local dev_path="$1" saved="$2" max="$3"
+  local cur nudge
+  cur="$(cat "$dev_path/brightness" 2>/dev/null || echo 0)"
+  # Force an actual hardware/WMI EC write even if sysfs still reports the saved value.
+  if [[ "$cur" == "$saved" ]]; then
+    if (( saved > 1 )); then
+      nudge=$(( saved - 1 ))
+    elif (( max > 1 )); then
+      nudge=$(( saved + 1 ))
+    else
+      nudge="$saved"
+    fi
+    printf '%s' "$nudge" > "$dev_path/brightness" 2>/dev/null || true
+    sleep 0.05
+  fi
+  printf '%s' "$saved" > "$dev_path/brightness" 2>/dev/null || true
+}
+
+restore_pass() {
+  for dev_path in /sys/class/backlight/*; do
+    [[ -d "$dev_path" ]] || continue
+    dev="$(basename "$dev_path")"
+    [[ -f "$STATE_DIR/$dev" ]] || continue
+    saved="$(cat "$STATE_DIR/$dev" 2>/dev/null || true)"
+    max="$(cat "$dev_path/max_brightness" 2>/dev/null || true)"
+    [[ "$saved" =~ ^[0-9]+$ && "$max" =~ ^[0-9]+$ && "$saved" -gt 0 ]] || continue
+    (( saved > max )) && saved="$max"
+    apply_one "$dev_path" "$saved" "$max"
+  done
+}
+
+restore_all() {
+  restore_pass
+  # Re-apply once more after NVIDIA/Hyprland modeset settles after S4 resume.
+  sleep 1.5
+  restore_pass
+}
+
+case "${1:-}" in
+  save) save_all ;;
+  restore) restore_all ;;
+  *)
+    echo "Usage: $0 {save|restore}" >&2
+    exit 1
+    ;;
+esac

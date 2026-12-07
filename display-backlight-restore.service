@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore display backlight brightness after sleep/hibernate
+After=systemd-hibernate.service systemd-suspend.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service nvidia-resume.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/display-backlight-sleep restore
+
+[Install]
+WantedBy=systemd-hibernate.service systemd-suspend.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service
